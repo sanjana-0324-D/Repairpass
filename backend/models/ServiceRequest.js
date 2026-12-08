@@ -171,6 +171,11 @@ const serviceRequestSchema = new mongoose.Schema(
       ref: 'User',
       default: null
     },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     statusHistory: [statusHistorySubSchema],
     completionDetails: {
       type: completionDetailsSubSchema,

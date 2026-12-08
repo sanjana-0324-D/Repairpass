@@ -62,6 +62,7 @@ export const api = {
   getTechnicianJobs: () => request('/technician/jobs'),
   getTechnicianJobById: (id) => request(`/technician/jobs/${id}`),
   acceptJob: (id) => request(`/technician/jobs/${id}/accept`, { method: 'POST' }),
+  rejectJob: (id, reason) => request(`/technician/jobs/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
   updateJobStatus: (id, status, note) => request(`/technician/jobs/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) }),
   completeJob: (id, data) => request(`/technician/jobs/${id}/complete`, { method: 'POST', body: JSON.stringify(data) }),
 

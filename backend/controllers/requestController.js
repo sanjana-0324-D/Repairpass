@@ -457,9 +457,24 @@ const getServiceRequestById = async (req, res, next) => {
       });
     }
 
+    let responseRequest = request;
+    const acceptedOrLater = [
+      'ACCEPTED',
+      'ON_THE_WAY',
+      'REACHED',
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CLOSED'
+    ];
+    if (req.user.role === 'technician' && !acceptedOrLater.includes(request.status)) {
+      responseRequest = request.toObject();
+      responseRequest.customer = null;
+      responseRequest.contactPhone = null;
+    }
+
     res.status(200).json({
       success: true,
-      request
+      request: responseRequest
     });
   } catch (error) {
     next(error);

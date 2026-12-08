@@ -91,6 +91,20 @@ const assignTechnician = async (req, res, next) => {
       });
     }
 
+    if (technician.accountStatus !== 'active') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot assign technician: Technician account is not active.'
+      });
+    }
+
+    if (technician.technicianVerificationStatus !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot assign technician: Technician account is not approved.'
+      });
+    }
+
     const request = await ServiceRequest.findById(req.params.id);
     if (!request) {
       return res.status(404).json({
@@ -99,23 +113,32 @@ const assignTechnician = async (req, res, next) => {
       });
     }
 
+    if (!['SUBMITTED', 'ASSIGNED', 'REJECTED'].includes(request.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot assign or reassign technician: Request is currently in '${request.status}' status. Only 'SUBMITTED', 'ASSIGNED', or 'REJECTED' requests can be assigned.`
+      });
+    }
+
     const prevStatus = request.status;
+    const isReassignment = prevStatus === 'ASSIGNED' || prevStatus === 'REJECTED';
     request.assignedTechnician = technician._id;
     request.status = 'ASSIGNED';
+    request.rejectionReason = '';
     request.statusHistory.push({
       fromStatus: prevStatus,
       toStatus: 'ASSIGNED',
       changedBy: req.user._id,
       technician: technician._id,
       changedAt: new Date(),
-      note: `Administrator assigned job to technician ${technician.name}.`
+      note: `Administrator ${isReassignment ? 'reassigned' : 'assigned'} job to technician ${technician.name}.`
     });
 
     await request.save();
 
     res.status(200).json({
       success: true,
-      message: `Technician ${technician.name} successfully assigned to request ${request.requestNumber}.`,
+      message: `Technician ${technician.name} successfully ${isReassignment ? 'reassigned' : 'assigned'} to request ${request.requestNumber}.`,
       request
     });
   } catch (error) {

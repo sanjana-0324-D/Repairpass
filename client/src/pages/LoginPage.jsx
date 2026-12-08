@@ -99,7 +99,7 @@ export default function LoginPage() {
               type="button"
               className="outline-button"
               style={{ fontSize: '12px', padding: '4px 10px' }}
-              onClick={() => fillDemo('sanjana@example.com', 'SecurePass123')}
+              onClick={() => fillDemo('sana@example.com', 'SecurePass123')}
             >
               Customer
             </button>

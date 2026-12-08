@@ -4,6 +4,7 @@ const {
   getAssignedJobs,
   getJobById,
   acceptJob,
+  rejectJob,
   updateJobStatus,
   completeJob
 } = require('../controllers/technicianController');
@@ -15,6 +16,7 @@ router.use(protect, authorize('technician'), requireApprovedTechnician);
 router.get('/jobs', getAssignedJobs);
 router.get('/jobs/:id', getJobById);
 router.post('/jobs/:id/accept', acceptJob);
+router.post('/jobs/:id/reject', rejectJob);
 router.post('/jobs/:id/status', updateJobStatus);
 router.post('/jobs/:id/complete', completeJob);
 

@@ -1,6 +1,26 @@
 const crypto = require('crypto');
 const ServiceRequest = require('../models/ServiceRequest');
 const { encryptOtp } = require('../utils/otpCrypto');
+const { isPreferredDateExpired } = require('../utils/dateUtils');
+
+const ACCEPTED_OR_LATER_STATUSES = [
+  'ACCEPTED',
+  'ON_THE_WAY',
+  'REACHED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CLOSED'
+];
+
+// Hide customer PII (name, phone, address/city) until the technician accepts the job
+const sanitizeJobForTechnician = (jobDoc) => {
+  const job = typeof jobDoc.toObject === 'function' ? jobDoc.toObject() : { ...jobDoc };
+  if (!ACCEPTED_OR_LATER_STATUSES.includes(job.status)) {
+    job.customer = null;
+    job.contactPhone = null;
+  }
+  return job;
+};
 
 /**
  * @desc    Get all service requests assigned to the logged-in technician
@@ -9,15 +29,20 @@ const { encryptOtp } = require('../utils/otpCrypto');
  */
 const getAssignedJobs = async (req, res, next) => {
   try {
-    const jobs = await ServiceRequest.find({ assignedTechnician: req.user._id })
+    const jobs = await ServiceRequest.find({
+      assignedTechnician: req.user._id,
+      status: { $ne: 'REJECTED' }
+    })
       .populate('customer', 'name phone city')
       .populate('appliance', 'category brand modelNumber serialNumber warrantyDetails')
       .sort({ createdAt: -1 });
 
+    const sanitizedJobs = jobs.map(sanitizeJobForTechnician);
+
     res.status(200).json({
       success: true,
-      count: jobs.length,
-      jobs
+      count: sanitizedJobs.length,
+      jobs: sanitizedJobs
     });
   } catch (error) {
     next(error);
@@ -51,7 +76,7 @@ const getJobById = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      job
+      job: sanitizeJobForTechnician(job)
     });
   } catch (error) {
     next(error);
@@ -88,6 +113,13 @@ const acceptJob = async (req, res, next) => {
       });
     }
 
+    if (isPreferredDateExpired(job.preferredDate)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot accept job: The preferred repair date has already passed.'
+      });
+    }
+
     const prevStatus = job.status;
     job.status = 'ACCEPTED';
     job.statusHistory.push({
@@ -100,11 +132,76 @@ const acceptJob = async (req, res, next) => {
     });
 
     await job.save();
+    await job.populate('customer', 'name phone city');
+    await job.populate('appliance', 'category brand modelNumber serialNumber warrantyDetails');
 
     res.status(200).json({
       success: true,
       message: 'Job accepted successfully.',
-      job
+      job: sanitizeJobForTechnician(job)
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Technician rejects an assigned job with a mandatory reason
+ * @route   POST /api/technician/jobs/:id/reject
+ * @access  Protected (Technician)
+ */
+const rejectJob = async (req, res, next) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+
+    const job = await ServiceRequest.findById(req.params.id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        message: 'Job not found.'
+      });
+    }
+
+    if (!job.assignedTechnician || job.assignedTechnician.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not assigned to this job.'
+      });
+    }
+
+    if (job.status !== 'ASSIGNED') {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot reject job: Current status is '${job.status}'. Only 'ASSIGNED' jobs can be rejected.`
+      });
+    }
+
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a reason for rejecting this job.'
+      });
+    }
+
+    const prevStatus = job.status;
+    job.status = 'REJECTED';
+    job.rejectionReason = reason;
+    job.statusHistory.push({
+      fromStatus: prevStatus,
+      toStatus: 'REJECTED',
+      changedBy: req.user._id,
+      technician: req.user._id,
+      changedAt: new Date(),
+      note: `Technician rejected job assignment. Reason: ${reason}`
+    });
+
+    await job.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Job rejected successfully.',
+      job: sanitizeJobForTechnician(job)
     });
   } catch (error) {
     next(error);
@@ -248,6 +345,7 @@ module.exports = {
   getAssignedJobs,
   getJobById,
   acceptJob,
+  rejectJob,
   updateJobStatus,
   completeJob
 };

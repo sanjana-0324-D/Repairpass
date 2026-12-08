@@ -20,6 +20,9 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('requests');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
 
+  const isAssignableStatus = (status) =>
+    status === 'SUBMITTED' || status === 'ASSIGNED' || status === 'REJECTED';
+
   const loadAdminData = async () => {
     try {
       setLoading(true);
@@ -33,13 +36,16 @@ export default function AdminDashboard() {
       if (usersRes.success) setUsers(usersRes.users || []);
       if (techsRes.success) {
         setTechnicians(techsRes.technicians || []);
-        // Initialize default selections for unassigned requests
+        // Initialize default selections for assignable requests
         const initialMap = {};
         if (techsRes.technicians.length > 0) {
           (reqsRes.requests || []).forEach((r) => {
-            if (r.assignedTechnician) {
+            const hasActiveAssignedTech =
+              r.assignedTechnician &&
+              techsRes.technicians.some((t) => t._id === r.assignedTechnician._id);
+            if (hasActiveAssignedTech) {
               initialMap[r._id] = r.assignedTechnician._id;
-            } else {
+            } else if (isAssignableStatus(r.status)) {
               initialMap[r._id] = techsRes.technicians[0]._id;
             }
           });
@@ -59,6 +65,12 @@ export default function AdminDashboard() {
   }, []);
 
   const handleAssign = async (requestId) => {
+    const targetRequest = requests.find((r) => r._id === requestId);
+    if (targetRequest && !isAssignableStatus(targetRequest.status)) {
+      setError(`Requests with status '${targetRequest.status.replace(/_/g, ' ')}' cannot be assigned or reassigned.`);
+      return;
+    }
+
     const selectedTechId = assignmentMap[requestId];
     if (!selectedTechId) {
       setError('Please select a technician first.');
@@ -107,6 +119,8 @@ export default function AdminDashboard() {
         return <span className="blue-status">Assigned</span>;
       case 'SUBMITTED':
         return <span className="red-status">Pending Assignment</span>;
+      case 'REJECTED':
+        return <span className="red-status">Rejected</span>;
       default:
         return <span className="blue-status">{status.replace(/_/g, ' ')}</span>;
     }
@@ -217,18 +231,35 @@ export default function AdminDashboard() {
                         {req.appliance?.modelNumber && <div style={{ fontSize: '11px', color: '#64748b' }}>Model: {req.appliance.modelNumber}</div>}
                       </td>
                       <td style={{ maxWidth: '200px', fontSize: '13px' }}>{req.problemDescription}</td>
-                      <td>{getStatusBadge(req.status)}</td>
+                      <td>
+                        {getStatusBadge(req.status)}
+                        {req.status === 'REJECTED' && (
+                          <div style={{ fontSize: '12px', color: '#b91c1c', marginTop: '4px', maxWidth: '200px' }}>
+                            Reason: {req.rejectionReason ||
+                              [...(req.statusHistory || [])].reverse().find((s) => s.toStatus === 'REJECTED')?.note ||
+                              'Rejected by technician'}
+                          </div>
+                        )}
+                      </td>
                       <td style={{ minWidth: '220px' }}>
-                        {req.status === 'CLOSED' ? (
-                          <span style={{ fontSize: '13px', color: '#15803d' }}>
-                            ✓ Repaired by {req.assignedTechnician?.name || 'Technician'}
-                          </span>
+                        {!isAssignableStatus(req.status) ? (
+                          req.status === 'CLOSED' ? (
+                            <span style={{ fontSize: '13px', color: '#15803d' }}>
+                              ✓ Repaired by {req.assignedTechnician?.name || 'Technician'}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '13px', color: req.assignedTechnician?.name ? '#334155' : '#64748b' }}>
+                              {req.assignedTechnician?.name
+                                ? `Assigned to ${req.assignedTechnician.name}`
+                                : 'Not assigned'}
+                            </span>
+                          )
                         ) : technicians.length === 0 ? (
                           <span style={{ fontSize: '12px', color: '#b91c1c' }}>No technicians registered</span>
                         ) : (
                           <div style={{ display: 'flex', gap: '6px' }}>
                             <select
-                              value={assignmentMap[req._id] || (req.assignedTechnician ? req.assignedTechnician._id : '')}
+                              value={assignmentMap[req._id] || ''}
                               onChange={(e) => setAssignmentMap({ ...assignmentMap, [req._id]: e.target.value })}
                               style={{ padding: '6px', fontSize: '13px' }}
                             >
@@ -244,7 +275,11 @@ export default function AdminDashboard() {
                               onClick={() => handleAssign(req._id)}
                               disabled={assigningId === req._id}
                             >
-                              {assigningId === req._id ? 'Saving...' : req.assignedTechnician ? 'Reassign' : 'Assign'}
+                              {assigningId === req._id
+                                ? 'Saving...'
+                                : req.status === 'ASSIGNED' || req.status === 'REJECTED'
+                                ? 'Reassign'
+                                : 'Assign'}
                             </button>
                           </div>
                         )}
@@ -252,10 +287,10 @@ export default function AdminDashboard() {
                       <td>
                         <Link
                           className="outline-button"
-                          style={{ padding: '5px 8px', fontSize: '12px' }}
-                          to={`/customer/requests/${req._id}`}
+                          style={{ padding: '5px 8px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                          to={`/admin/requests/${req._id}`}
                         >
-                          View Audit
+                          View Job Details
                         </Link>
                       </td>
                     </tr>

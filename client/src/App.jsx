@@ -25,6 +25,7 @@ import TechnicianJobDetailPage from './pages/TechnicianJobDetailPage';
 
 // Admin Protected Pages
 import AdminDashboard from './pages/AdminDashboard';
+import AdminRequestDetailPage from './pages/AdminRequestDetailPage';
 
 export default function App() {
   return (
@@ -93,7 +94,7 @@ export default function App() {
           <Route
             path="/customer/requests/:id"
             element={
-              <ProtectedRoute requiredRole={['customer', 'admin']}>
+              <ProtectedRoute requiredRole="customer">
                 <RequestDetailPage />
               </ProtectedRoute>
             }
@@ -139,6 +140,14 @@ export default function App() {
             element={
               <ProtectedRoute requiredRole="admin">
                 <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/requests/:id"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AdminRequestDetailPage />
               </ProtectedRoute>
             }
           />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { isPreferredDateExpired, formatDateOnlyDisplay } from '../utils/dateUtils';
 
 export default function TechnicianJobDetailPage() {
   const { id } = useParams();
@@ -13,6 +14,8 @@ export default function TechnicianJobDetailPage() {
 
   // Status progression state
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
 
   // Completion form state
   const [diagnosis, setDiagnosis] = useState('');
@@ -45,6 +48,60 @@ export default function TechnicianJobDetailPage() {
   useEffect(() => {
     loadJob();
   }, [id]);
+
+  const handleAcceptJob = async () => {
+    setError('');
+    setSuccess('');
+
+    if (isPreferredDateExpired(job?.preferredDate)) {
+      setError(
+        `Cannot accept job: Preferred repair date (${formatDateOnlyDisplay(job?.preferredDate)}) has already passed.`
+      );
+      return;
+    }
+
+    try {
+      setUpdatingStatus(true);
+      const res = await api.acceptJob(job._id);
+      if (res.success) {
+        setSuccess('Job accepted successfully.');
+        setShowRejectForm(false);
+        setRejectReason('');
+        await loadJob();
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to accept job.');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleRejectJob = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+
+    const trimmedReason = rejectReason.trim();
+    if (!trimmedReason) {
+      setError('Please provide a reason for rejecting this job.');
+      return;
+    }
+
+    try {
+      setUpdatingStatus(true);
+      const res = await api.rejectJob(job._id, trimmedReason);
+      if (res.success) {
+        setSuccess('Job rejected successfully.');
+        setShowRejectForm(false);
+        setRejectReason('');
+        await loadJob();
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to reject job.');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   const handleStatusChange = async (newStatus, noteText) => {
     try {
@@ -153,9 +210,17 @@ export default function TechnicianJobDetailPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', margin: '25px 0' }}>
           <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
             <p className="small-heading">Customer Information</p>
-            <p><b>Name:</b> {job.customer?.name}</p>
-            <p><b>Contact Phone:</b> {job.contactPhone || job.customer?.phone}</p>
-            <p><b>City:</b> {job.customer?.city || 'Not specified'}</p>
+            {['ACCEPTED', 'ON_THE_WAY', 'REACHED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'].includes(job.status) ? (
+              <>
+                <p><b>Name:</b> {job.customer?.name}</p>
+                <p><b>Contact Phone:</b> {job.contactPhone || job.customer?.phone}</p>
+                <p><b>City / Address:</b> {job.customer?.city || 'Not specified'}</p>
+              </>
+            ) : (
+              <p style={{ color: '#64748b', marginBottom: 0 }}>
+                Customer name, phone number, and address are hidden until you accept this request.
+              </p>
+            )}
           </div>
 
           <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
@@ -168,7 +233,7 @@ export default function TechnicianJobDetailPage() {
 
           <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
             <p className="small-heading">Appointment Details</p>
-            <p><b>Scheduled Date:</b> {new Date(job.preferredDate).toLocaleDateString()}</p>
+            <p><b>Scheduled Date:</b> {formatDateOnlyDisplay(job.preferredDate)}</p>
             <p><b>Time Window:</b> {job.preferredTimeSlot}</p>
             <p><b>Created:</b> {new Date(job.createdAt).toLocaleDateString()}</p>
           </div>
@@ -185,13 +250,41 @@ export default function TechnicianJobDetailPage() {
           <p className="small-heading">Status Lifecycle Progression</p>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             {job.status === 'ASSIGNED' && (
+              isPreferredDateExpired(job.preferredDate) ? (
+                <div className="alert alert-error" style={{ margin: 0, width: '100%' }}>
+                  This repair request has expired because its preferred repair date ({formatDateOnlyDisplay(job.preferredDate)}) has already passed. Expired requests cannot be accepted.
+                </div>
+              ) : (
+                <button
+                  className="button"
+                  onClick={handleAcceptJob}
+                  disabled={updatingStatus}
+                >
+                  {updatingStatus ? 'Accepting...' : 'Accept Job'}
+                </button>
+              )
+            )}
+
+            {job.status === 'ASSIGNED' && (
               <button
-                className="button"
-                onClick={() => api.acceptJob(job._id).then(() => loadJob())}
+                type="button"
+                className="buttonout"
+                style={{ borderColor: '#b91c1c', color: '#b91c1c' }}
+                onClick={() => {
+                  setError('');
+                  setShowRejectForm((prev) => !prev);
+                }}
                 disabled={updatingStatus}
               >
-                Accept Job
+                {showRejectForm ? 'Cancel Rejection' : 'Reject Job'}
               </button>
+            )}
+
+            {job.status === 'REJECTED' && (
+              <div className="alert alert-error" style={{ margin: 0, width: '100%' }}>
+                <strong>Job Rejected</strong>
+                {job.rejectionReason && <div>Reason: {job.rejectionReason}</div>}
+              </div>
             )}
 
             {job.status === 'ACCEPTED' && (
@@ -236,6 +329,39 @@ export default function TechnicianJobDetailPage() {
               </span>
             )}
           </div>
+
+          {job.status === 'ASSIGNED' && showRejectForm && (
+            <form onSubmit={handleRejectJob} style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+              <label>Rejection Reason *</label>
+              <textarea
+                placeholder="Explain why you cannot take this assignment (e.g. Outside service area, unavailable on scheduled date)"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                required
+              ></textarea>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
+                <button
+                  type="submit"
+                  className="button"
+                  disabled={updatingStatus}
+                  style={{ background: '#b91c1c', borderColor: '#b91c1c' }}
+                >
+                  {updatingStatus ? 'Submitting...' : 'Confirm Rejection'}
+                </button>
+                <button
+                  type="button"
+                  className="outline-button"
+                  onClick={() => {
+                    setShowRejectForm(false);
+                    setRejectReason('');
+                  }}
+                  disabled={updatingStatus}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* REPAIR COMPLETION FORM (When IN_PROGRESS or REACHED) */}
