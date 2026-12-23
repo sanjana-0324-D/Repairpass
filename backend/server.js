@@ -18,11 +18,13 @@ const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
-// Connect to MongoDB
-connectDB();
+const allowedOrigins = [process.env.FRONTEND_ORIGIN];
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.push('http://localhost:3000', 'http://127.0.0.1:3000');
+}
 
 // Core Middleware
-app.use(cors());
+app.use(cors({ origin: allowedOrigins.filter(Boolean) }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -42,6 +44,15 @@ app.get('/api/health', (req, res) => {
     version: '1.0.0',
     timestamp: new Date().toISOString()
   });
+});
+
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 // API Routes
