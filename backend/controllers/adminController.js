@@ -1,6 +1,71 @@
 const User = require('../models/User');
 const ServiceRequest = require('../models/ServiceRequest');
-const ServiceRecord = require('../models/ServiceRecord');
+
+/**
+ * @desc    Update the authenticated administrator's profile details
+ * @route   PUT /api/admin/profile
+ * @access  Protected (Admin)
+ */
+const updateAdminProfile = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+
+    if (!name || !email || !phone) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a name, email address, and phone number.'
+      });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address.'
+      });
+    }
+
+    const existingUser = await User.findOne({
+      email,
+      _id: { $ne: req.user._id }
+    });
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email address already exists.'
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { name, email, phone },
+      { new: true, runValidators: true }
+    ).select('-passwordHash');
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Administrator account not found.'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Administrator profile updated successfully.',
+      user
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email address already exists.'
+      });
+    }
+    return next(error);
+  }
+};
 
 /**
  * @desc    Get all registered users (Customers and Technicians)
@@ -147,6 +212,7 @@ const assignTechnician = async (req, res, next) => {
 };
 
 module.exports = {
+  updateAdminProfile,
   getUsers,
   getTechnicians,
   getAllRequests,

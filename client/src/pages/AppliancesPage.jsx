@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
+import WarrantyBadge from '../components/WarrantyBadge';
 
 export default function AppliancesPage() {
   const [appliances, setAppliances] = useState([]);
@@ -24,16 +25,6 @@ export default function AppliancesPage() {
     loadAppliances();
   }, []);
 
-  const renderWarrantyBadge = (warrantyDetails) => {
-    if (!warrantyDetails || warrantyDetails.status === 'UNKNOWN') {
-      return <span className="yellow-status">Warranty Unknown</span>;
-    }
-    if (warrantyDetails.status === 'ACTIVE') {
-      return <span className="green-status">Active Warranty</span>;
-    }
-    return <span className="red-status">Expired Warranty</span>;
-  };
-
   return (
     <main className="container" style={{ padding: '30px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -55,7 +46,7 @@ export default function AppliancesPage() {
         <div className="three-columns appliance-list" style={{ marginTop: '25px' }}>
           {appliances.map((appliance) => (
             <div key={appliance._id} className="card">
-              {renderWarrantyBadge(appliance.warrantyDetails)}
+              <WarrantyBadge warrantyDetails={appliance.warrantyDetails} />
               <h3>
                 {appliance.brand !== 'Unknown' ? `${appliance.brand} ` : ''}
                 {appliance.category}

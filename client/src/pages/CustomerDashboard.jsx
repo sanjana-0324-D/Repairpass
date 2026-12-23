@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import WarrantyBadge from '../components/WarrantyBadge';
 
 export default function CustomerDashboard() {
   const { user } = useAuth();
@@ -57,16 +58,6 @@ export default function CustomerDashboard() {
     if (rank > stepNumber) return 'complete-step';
     if (rank === stepNumber) return 'current-step';
     return '';
-  };
-
-  const renderWarrantyBadge = (warrantyDetails) => {
-    if (!warrantyDetails || warrantyDetails.status === 'UNKNOWN') {
-      return <span className="yellow-status">Warranty Unknown</span>;
-    }
-    if (warrantyDetails.status === 'ACTIVE') {
-      return <span className="green-status">Active Warranty</span>;
-    }
-    return <span className="red-status">Expired Warranty</span>;
   };
 
   return (
@@ -203,7 +194,7 @@ export default function CustomerDashboard() {
           <div className="three-columns appliance-list">
             {appliances.slice(0, 3).map((appliance) => (
               <div key={appliance._id} className="card">
-                {renderWarrantyBadge(appliance.warrantyDetails)}
+                <WarrantyBadge warrantyDetails={appliance.warrantyDetails} />
                 <h3>
                   {appliance.brand !== 'Unknown' ? `${appliance.brand} ` : ''}
                   {appliance.category}

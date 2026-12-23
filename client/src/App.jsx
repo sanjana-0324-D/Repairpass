@@ -1,5 +1,4 @@
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -28,9 +27,12 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminRequestDetailPage from './pages/AdminRequestDetailPage';
 
 export default function App() {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Navbar />
+      {!isAdminRoute && <Navbar />}
       <div style={{ flex: 1 }}>
         <Routes>
           {/* Public Routes */}
@@ -169,7 +171,7 @@ export default function App() {
           />
         </Routes>
       </div>
-      <Footer />
+      {!isAdminRoute && <Footer />}
     </div>
   );
 }

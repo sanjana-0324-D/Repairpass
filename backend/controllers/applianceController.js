@@ -1,21 +1,6 @@
 const Appliance = require('../models/Appliance');
 const ServiceRecord = require('../models/ServiceRecord');
 
-const VALID_CATEGORIES = [
-  'Refrigerator',
-  'Washing Machine',
-  'Television',
-  'Microwave',
-  'Geyser',
-  'Fan',
-  'Cooler',
-  'AC',
-  'Ceiling Fan',
-  'Table Fan',
-  'Inverter',
-  'Other'
-];
-
 /**
  * @desc    Get all registered appliances for the authenticated customer
  * @route   GET /api/appliances
@@ -166,7 +151,6 @@ const getApplianceHistory = async (req, res, next) => {
 };
 
 module.exports = {
-  VALID_CATEGORIES,
   getMyAppliances,
   createAppliance,
   getApplianceById,

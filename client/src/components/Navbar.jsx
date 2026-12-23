@@ -1,6 +1,6 @@
-import React from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import repairPassLogo from '../assets/RepairPass_logo.jpg';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -22,7 +22,8 @@ export default function Navbar() {
     <header className={user ? 'dashboard-header' : ''}>
       <div className="container navbar">
         <Link className="logo" to={getDashboardHome()}>
-          RepairPass
+          <img src={repairPassLogo} alt="RepairPass" />
+          <span>RepairPass</span>
         </Link>
 
         <nav>

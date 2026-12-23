@@ -45,7 +45,6 @@ export const api = {
 
   // Appliances
   getAppliances: () => request('/appliances'),
-  getApplianceById: (id) => request(`/appliances/${id}`),
   createAppliance: (data) => request('/appliances', { method: 'POST', body: JSON.stringify(data) }),
   getApplianceHistory: (id) => request(`/appliances/${id}/history`),
 
@@ -67,6 +66,7 @@ export const api = {
   completeJob: (id, data) => request(`/technician/jobs/${id}/complete`, { method: 'POST', body: JSON.stringify(data) }),
 
   // Administrator Operations
+  updateAdminProfile: (data) => request('/admin/profile', { method: 'PUT', body: JSON.stringify(data) }),
   getAdminUsers: () => request('/admin/users'),
   getAdminTechnicians: () => request('/admin/technicians'),
   getAdminRequests: () => request('/admin/requests'),

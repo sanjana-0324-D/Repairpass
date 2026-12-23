@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -11,8 +11,6 @@ export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-
-  const from = location.state?.from?.pathname || '/customer/dashboard';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -95,22 +93,6 @@ export default function LoginPage() {
         <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e2e8f0', fontSize: '13px' }}>
           <p style={{ fontWeight: 600, color: '#475569', marginBottom: '8px' }}>Demo Quick-Fill Credentials:</p>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="outline-button"
-              style={{ fontSize: '12px', padding: '4px 10px' }}
-              onClick={() => fillDemo('sana@example.com', 'SecurePass123')}
-            >
-              Customer
-            </button>
-            <button
-              type="button"
-              className="outline-button"
-              style={{ fontSize: '12px', padding: '4px 10px' }}
-              onClick={() => fillDemo('rakesh@example.com', 'TechPass123')}
-            >
-              Technician
-            </button>
             <button
               type="button"
               className="outline-button"

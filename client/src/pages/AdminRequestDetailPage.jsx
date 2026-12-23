@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { formatDateOnlyDisplay } from '../utils/dateUtils';
+import { StatusBadge, WorkspaceLayout } from '../components/WorkspaceLayout';
+import { ADMIN_NAVIGATION } from '../components/adminNavigation';
 
 export default function AdminRequestDetailPage() {
   const { id } = useParams();
@@ -38,56 +40,50 @@ export default function AdminRequestDetailPage() {
   }, [id]);
 
   const getStatusBadge = (status) => {
-    switch (status) {
-      case 'CLOSED':
-        return <span className="green-status">Closed & Recorded</span>;
-      case 'COMPLETED':
-        return <span className="yellow-status">Completed (Awaiting Customer OTP)</span>;
-      case 'IN_PROGRESS':
-        return <span className="blue-status">In Repair</span>;
-      case 'SUBMITTED':
-        return <span className="red-status">Pending Assignment</span>;
-      case 'REJECTED':
-        return <span className="red-status">Rejected</span>;
-      case 'CANCELLED':
-        return <span className="red-status">Cancelled</span>;
-      default:
-        return <span className="blue-status">{status.replace(/_/g, ' ')}</span>;
-    }
+    const labels = {
+      CLOSED: 'Closed & Recorded',
+      COMPLETED: 'Completed (Awaiting Customer OTP)',
+      IN_PROGRESS: 'In Repair',
+      SUBMITTED: 'Pending Assignment'
+    };
+    return <StatusBadge status={status}>{labels[status] || (status || 'Unknown').replace(/_/g, ' ')}</StatusBadge>;
   };
 
   if (loading) {
     return (
-      <main className="container" style={{ padding: '60px 0', textAlign: 'center' }}>
-        <p>Loading job details...</p>
-      </main>
+      <WorkspaceLayout title="Request Details" subtitle="Loading service request information…" navigation={ADMIN_NAVIGATION} activeView="requests">
+        <div className="workspace-loading">Loading request details…</div>
+      </WorkspaceLayout>
     );
   }
 
   if (error || !request) {
     return (
-      <main className="container" style={{ padding: '60px 0' }}>
-        <div className="alert alert-error">{error || 'Service request not found.'}</div>
-        <Link className="button" to="/admin/dashboard">
-          Back to Admin Dashboard
-        </Link>
-      </main>
+      <WorkspaceLayout title="Request Details" navigation={ADMIN_NAVIGATION} activeView="requests">
+        <div className="workspace-alert workspace-alert-error">{error || 'Service request not found.'}</div>
+        <Link className="workspace-link-button" to="/admin/dashboard?view=requests">Back to service requests</Link>
+      </WorkspaceLayout>
     );
   }
 
   return (
-    <main className="container" style={{ padding: '40px 0' }}>
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+    <WorkspaceLayout
+      title={`Request ${request.requestNumber}`}
+      subtitle="Service request details and status history"
+      navigation={ADMIN_NAVIGATION}
+      activeView="requests"
+    >
+      <div className="workspace-panel workspace-request-detail">
+        <div className="workspace-detail-heading">
           <div>
             <p className="small-heading">Administrator Job Details</p>
-            <h1>Request {request.requestNumber}</h1>
+            <h2>Repair overview</h2>
           </div>
           <div>{getStatusBadge(request.status)}</div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px', margin: '20px 0' }}>
-          <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+        <div className="workspace-detail-grid">
+          <div className="workspace-detail-card">
             <p className="small-heading">Customer</p>
             <p><b>Name:</b> {customerInfo?.name || 'Customer'}</p>
             {customerInfo?.email && <p><b>Email:</b> {customerInfo.email}</p>}
@@ -95,7 +91,7 @@ export default function AdminRequestDetailPage() {
             {customerInfo?.city && <p><b>City:</b> {customerInfo.city}</p>}
           </div>
 
-          <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+          <div className="workspace-detail-card">
             <p className="small-heading">Appliance</p>
             <p><b>Category:</b> {request.appliance?.category}</p>
             <p><b>Brand:</b> {request.appliance?.brand || 'Unknown'}</p>
@@ -104,7 +100,7 @@ export default function AdminRequestDetailPage() {
             <p><b>Warranty:</b> {request.appliance?.warrantyDetails?.status || 'Unknown'}</p>
           </div>
 
-          <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+          <div className="workspace-detail-card">
             <p className="small-heading">Schedule & Assignment</p>
             <p><b>Preferred Date:</b> {formatDateOnlyDisplay(request.preferredDate)}</p>
             <p><b>Preferred Slot:</b> {request.preferredTimeSlot}</p>
@@ -117,7 +113,7 @@ export default function AdminRequestDetailPage() {
           </div>
         </div>
 
-        <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '6px', marginBottom: '25px' }}>
+        <div className="workspace-detail-issue">
           <p style={{ margin: 0 }}>
             <b>Reported Issue:</b> {request.problemDescription}
           </p>
@@ -136,7 +132,7 @@ export default function AdminRequestDetailPage() {
         )}
 
         {request.completionDetails?.diagnosis && (
-          <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '20px', marginBottom: '25px' }}>
+          <div className="workspace-detail-summary">
             <p className="small-heading">Repair & Billing Summary</p>
             <p><b>Diagnosis:</b> {request.completionDetails.diagnosis}</p>
             {request.completionDetails.repairNotes && (
@@ -160,7 +156,7 @@ export default function AdminRequestDetailPage() {
           </div>
         )}
 
-        <div style={{ borderTop: '1px solid #dbe2ea', paddingTop: '25px', marginTop: '20px' }}>
+        <div className="workspace-detail-history">
           <h3>Status History & Audit Trail</h3>
           {request.statusHistory && request.statusHistory.length > 0 ? (
             <ul className="timeline-list">
@@ -182,12 +178,12 @@ export default function AdminRequestDetailPage() {
           )}
         </div>
 
-        <div className="actions" style={{ marginTop: '20px' }}>
-          <Link className="outline-button" to="/admin/dashboard">
-            Back to Admin Dashboard
+        <div className="workspace-detail-actions">
+          <Link className="outline-button" to="/admin/dashboard?view=requests">
+            Back to service requests
           </Link>
         </div>
       </div>
-    </main>
+    </WorkspaceLayout>
   );
 }

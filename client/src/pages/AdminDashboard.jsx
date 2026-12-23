@@ -1,58 +1,271 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { StatusBadge, StatCard, WorkspaceIcon, WorkspaceLayout } from '../components/WorkspaceLayout';
+import { ADMIN_NAVIGATION } from '../components/adminNavigation';
+
+const REQUEST_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'unassigned', label: 'Unassigned' },
+  { key: 'assigned', label: 'Assigned' },
+  { key: 'in-progress', label: 'In Progress' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'rejected', label: 'Rejected' },
+  { key: 'cancelled', label: 'Cancelled' }
+];
+
+const ACTIVE_JOB_STATUSES = ['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'REACHED', 'IN_PROGRESS'];
+const ASSIGNABLE_STATUSES = ['SUBMITTED', 'ASSIGNED', 'REJECTED'];
+
+const VIEW_TITLES = {
+  overview: 'Overview',
+  requests: 'Service Requests',
+  technicians: 'Technician Management',
+  customers: 'Customer Management',
+  users: 'All Users',
+  profile: 'System Administrator'
+};
+
+function statusLabel(status) {
+  return (status || 'Unknown').replace(/_/g, ' ');
+}
+
+function RequestTable({ requests, technicians, assignmentMap, setAssignmentMap, assigningId, onAssign, searchText }) {
+  const [editingAssignmentId, setEditingAssignmentId] = useState(null);
+  const normalizedSearch = searchText.trim().toLowerCase();
+  const visibleRequests = requests.filter((request) => {
+    if (!normalizedSearch) return true;
+    return [
+      request.requestNumber,
+      request.customer?.name,
+      request.appliance?.brand,
+      request.appliance?.category,
+      request.problemDescription,
+      request.assignedTechnician?.name
+    ].some((value) => String(value || '').toLowerCase().includes(normalizedSearch));
+  });
+
+  if (!visibleRequests.length) {
+    return <div className="workspace-empty"><strong>No matching service requests</strong><p>Try a different search or status filter.</p></div>;
+  }
+
+  return (
+    <div className="workspace-table-wrap">
+      <table className="workspace-table">
+        <thead>
+          <tr>
+            <th>Request number</th>
+            <th>Customer</th>
+            <th>Appliance & issue</th>
+            <th>Status</th>
+            <th>Assigned technician</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleRequests.map((request) => (
+            <tr key={request._id}>
+              <td>
+                <strong className="workspace-request-number">{request.requestNumber}</strong>
+                <small>{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : 'Date unavailable'}</small>
+              </td>
+              <td>
+                <strong>{request.customer?.name || 'Customer'}</strong>
+                <small>{request.contactPhone || request.customer?.phone || 'No phone recorded'}</small>
+              </td>
+              <td className="workspace-issue-cell">
+                <strong>{[request.appliance?.brand, request.appliance?.category].filter(Boolean).join(' ') || 'Appliance'}</strong>
+                <small>{request.problemDescription || 'No issue description'}</small>
+              </td>
+              <td>
+                <StatusBadge status={request.status}>{statusLabel(request.status)}</StatusBadge>
+              </td>
+              <td className="workspace-assignment-cell">
+                {request.status === 'SUBMITTED' || request.status === 'REJECTED' || editingAssignmentId === request._id ? (
+                  technicians.length ? (
+                    <div className="workspace-assignment">
+                      {request.status === 'REJECTED' && request.assignedTechnician?.name && (
+                        <small className="workspace-current-technician">Previously assigned: {request.assignedTechnician.name}</small>
+                      )}
+                      <select
+                        aria-label={`Technician for ${request.requestNumber}`}
+                        value={assignmentMap[request._id] || ''}
+                        onChange={(event) => setAssignmentMap((current) => ({ ...current, [request._id]: event.target.value }))}
+                      >
+                        <option value="">Select technician</option>
+                        {technicians.map((technician) => (
+                          <option key={technician._id} value={technician._id}>{technician.name}{technician.city ? ` · ${technician.city}` : ''}</option>
+                        ))}
+                      </select>
+                      <div className="workspace-assignment-actions">
+                        <button
+                          type="button"
+                          className="workspace-button workspace-button-small"
+                          disabled={!assignmentMap[request._id] || assigningId === request._id}
+                          onClick={() => {
+                            onAssign(request._id);
+                            setEditingAssignmentId(null);
+                          }}
+                        >
+                          {assigningId === request._id ? 'Saving…' : request.status === 'SUBMITTED' ? 'Assign' : 'Reassign'}
+                        </button>
+                        {editingAssignmentId === request._id && (
+                          <button
+                            type="button"
+                            className="workspace-assignment-cancel"
+                            onClick={() => setEditingAssignmentId(null)}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : <small>No active, approved technicians are available.</small>
+                ) : request.status === 'ASSIGNED' ? (
+                  <div className="workspace-assignment-view">
+                    <strong className="workspace-tech-name">{request.assignedTechnician?.name || 'Not assigned'}</strong>
+                    <button
+                      type="button"
+                      className="workspace-text-button"
+                      onClick={() => setEditingAssignmentId(request._id)}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <strong className="workspace-tech-name">{request.assignedTechnician?.name || 'Not assigned'}</strong>
+                )}
+              </td>
+              <td>
+                <Link className="workspace-link-button" to={`/admin/requests/${request._id}`}>View details</Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function UserTable({ users, searchText }) {
+  const normalizedSearch = searchText.trim().toLowerCase();
+  const visibleUsers = users.filter((user) =>
+    [user.name, user.email, user.phone, user.city, user.role]
+      .some((value) => String(value || '').toLowerCase().includes(normalizedSearch))
+  );
+
+  return visibleUsers.length ? (
+    <div className="workspace-table-wrap">
+      <table className="workspace-table">
+        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Role</th><th>Account</th><th>Joined</th></tr></thead>
+        <tbody>
+          {visibleUsers.map((user) => (
+            <tr key={user._id}>
+              <td><strong>{user.name}</strong></td>
+              <td>{user.email}</td>
+              <td>{user.phone || '—'}</td>
+              <td>{user.city || '—'}</td>
+              <td><StatusBadge status={user.role}>{user.role}</StatusBadge></td>
+              <td><StatusBadge status={user.accountStatus || 'active'}>{user.accountStatus || 'Active'}</StatusBadge></td>
+              <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : <div className="workspace-empty"><strong>No matching users</strong><p>Try a different search.</p></div>;
+}
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedView = searchParams.get('view') || 'overview';
+  const activeView = VIEW_TITLES[requestedView] ? requestedView : 'overview';
   const [users, setUsers] = useState([]);
   const [technicians, setTechnicians] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-
-  // Selected technician map for assignment: { [requestId]: technicianId }
   const [assignmentMap, setAssignmentMap] = useState({});
   const [assigningId, setAssigningId] = useState(null);
-
-  // Active tab: 'requests' | 'users'
-  const [activeTab, setActiveTab] = useState('requests');
+  const [requestFilter, setRequestFilter] = useState('all');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [searchText, setSearchText] = useState('');
+  const [profileForm, setProfileForm] = useState({
+    name: user?.name || '',
+    email: user?.email || '',
+    phone: user?.phone || ''
+  });
+  const [profileSaving, setProfileSaving] = useState(false);
 
-  const isAssignableStatus = (status) =>
-    status === 'SUBMITTED' || status === 'ASSIGNED' || status === 'REJECTED';
+  const handleProfileSave = async (event) => {
+    event.preventDefault();
+    const updatedProfile = {
+      name: profileForm.name.trim(),
+      email: profileForm.email.trim(),
+      phone: profileForm.phone.trim()
+    };
+
+    if (!updatedProfile.name || !updatedProfile.email || !updatedProfile.phone) {
+      setError('Name, email, and phone are required.');
+      return;
+    }
+
+    try {
+      setProfileSaving(true);
+      setError('');
+      setSuccess('');
+      const response = await api.updateAdminProfile(updatedProfile);
+      if (!response.success || !response.user) {
+        setError(response.message || 'Profile update failed.');
+        return;
+      }
+      updateUser(response.user);
+      setSuccess(response.message || 'Profile updated successfully.');
+    } catch (err) {
+      setError(err.message || 'Profile update failed.');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    setProfileForm({
+      name: user?.name || '',
+      email: user?.email || '',
+      phone: user?.phone || ''
+    });
+  }, [user?.name, user?.email, user?.phone]);
 
   const loadAdminData = async () => {
     try {
       setLoading(true);
       setError('');
-      const [usersRes, techsRes, reqsRes] = await Promise.all([
+      const [usersRes, techsRes, requestsRes] = await Promise.all([
         api.getAdminUsers(),
         api.getAdminTechnicians(),
         api.getAdminRequests()
       ]);
+      const allUsers = usersRes.users || [];
+      const approvedTechIds = new Set(
+        allUsers
+          .filter((account) => account.role === 'technician' && account.technicianVerificationStatus === 'approved')
+          .map((account) => account._id)
+      );
+      const assignableTechnicians = (techsRes.technicians || []).filter((technician) => approvedTechIds.has(technician._id));
+      const allRequests = requestsRes.requests || [];
 
-      if (usersRes.success) setUsers(usersRes.users || []);
-      if (techsRes.success) {
-        setTechnicians(techsRes.technicians || []);
-        // Initialize default selections for assignable requests
-        const initialMap = {};
-        if (techsRes.technicians.length > 0) {
-          (reqsRes.requests || []).forEach((r) => {
-            const hasActiveAssignedTech =
-              r.assignedTechnician &&
-              techsRes.technicians.some((t) => t._id === r.assignedTechnician._id);
-            if (hasActiveAssignedTech) {
-              initialMap[r._id] = r.assignedTechnician._id;
-            } else if (isAssignableStatus(r.status)) {
-              initialMap[r._id] = techsRes.technicians[0]._id;
-            }
-          });
-        }
-        setAssignmentMap(initialMap);
-      }
-      if (reqsRes.success) setRequests(reqsRes.requests || []);
+      setUsers(allUsers);
+      setTechnicians(assignableTechnicians);
+      setRequests(allRequests);
+      setAssignmentMap(Object.fromEntries(
+        allRequests
+          .filter((request) => request.assignedTechnician && ASSIGNABLE_STATUSES.includes(request.status))
+          .filter((request) => assignableTechnicians.some((technician) => technician._id === request.assignedTechnician._id))
+          .map((request) => [request._id, request.assignedTechnician._id])
+      ));
     } catch (err) {
       setError(err.message || 'Failed to load administrator data.');
     } finally {
@@ -65,25 +278,23 @@ export default function AdminDashboard() {
   }, []);
 
   const handleAssign = async (requestId) => {
-    const targetRequest = requests.find((r) => r._id === requestId);
-    if (targetRequest && !isAssignableStatus(targetRequest.status)) {
-      setError(`Requests with status '${targetRequest.status.replace(/_/g, ' ')}' cannot be assigned or reassigned.`);
+    const request = requests.find((item) => item._id === requestId);
+    if (!request || !ASSIGNABLE_STATUSES.includes(request.status)) {
+      setError('This request can no longer be assigned or reassigned.');
       return;
     }
-
-    const selectedTechId = assignmentMap[requestId];
-    if (!selectedTechId) {
-      setError('Please select a technician first.');
+    const technicianId = assignmentMap[requestId];
+    if (!technicianId) {
+      setError('Select an approved active technician first.');
       return;
     }
-
     try {
       setAssigningId(requestId);
       setError('');
       setSuccess('');
-      const res = await api.assignTechnician(requestId, selectedTechId);
-      if (res.success) {
-        setSuccess(res.message || 'Technician assigned successfully.');
+      const response = await api.assignTechnician(requestId, technicianId);
+      if (response.success) {
+        setSuccess(response.message || 'Technician assigned successfully.');
         await loadAdminData();
       }
     } catch (err) {
@@ -93,289 +304,318 @@ export default function AdminDashboard() {
     }
   };
 
-  // KPI computations
-  const totalUsersCount = users.length;
-  const customersCount = users.filter((u) => u.role === 'customer').length;
-  const techniciansCount = users.filter((u) => u.role === 'technician').length;
-  const totalRequestsCount = requests.length;
-  const pendingAssignmentCount = requests.filter((r) => r.status === 'SUBMITTED').length;
-  const closedCount = requests.filter((r) => r.status === 'CLOSED').length;
+  const counts = useMemo(() => {
+    const customers = users.filter((account) => account.role === 'customer');
+    const allTechnicians = users.filter((account) => account.role === 'technician');
+    const activeRepairCount = requests.filter((request) => ACTIVE_JOB_STATUSES.includes(request.status)).length;
+    const unassignedCount = requests.filter((request) => request.status === 'SUBMITTED').length;
+    const actionRequests = requests.filter((request) => ['SUBMITTED', 'REJECTED'].includes(request.status));
+    const activeTechCount = allTechnicians.filter((technician) => technician.accountStatus === 'active').length;
+    return { customers, allTechnicians, activeRepairCount, unassignedCount, actionRequests, activeTechCount };
+  }, [users, requests]);
 
-  const filteredUsers = users.filter((u) => {
-    if (userRoleFilter === 'customer') return u.role === 'customer';
-    if (userRoleFilter === 'technician') return u.role === 'technician';
+  const filteredRequests = useMemo(() => requests.filter((request) => {
+    switch (requestFilter) {
+      case 'unassigned': return request.status === 'SUBMITTED';
+      case 'assigned': return ['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'REACHED'].includes(request.status);
+      case 'in-progress': return request.status === 'IN_PROGRESS';
+      case 'completed': return ['COMPLETED', 'CLOSED'].includes(request.status);
+      case 'rejected': return request.status === 'REJECTED';
+      case 'cancelled': return request.status === 'CANCELLED';
+      default: return true;
+    }
+  }), [requests, requestFilter]);
+
+  const filteredUsers = users.filter((account) => {
+    if (activeView === 'users' && userRoleFilter !== 'all' && account.role !== userRoleFilter) return false;
+    if (activeView === 'customers' && account.role !== 'customer') return false;
+    if (activeView === 'technicians' && account.role !== 'technician') return false;
+    if (activeView === 'technicians' && searchText.trim()) {
+      const query = searchText.trim().toLowerCase();
+      if (![account.name, account.email, account.phone, account.city].some((value) => String(value || '').toLowerCase().includes(query))) return false;
+    }
     return true;
   });
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'CLOSED':
-        return <span className="green-status">Closed / Verified</span>;
-      case 'COMPLETED':
-        return <span className="yellow-status">Completed (OTP Issued)</span>;
-      case 'IN_PROGRESS':
-        return <span className="blue-status">In Repair</span>;
-      case 'ASSIGNED':
-        return <span className="blue-status">Assigned</span>;
-      case 'SUBMITTED':
-        return <span className="red-status">Pending Assignment</span>;
-      case 'REJECTED':
-        return <span className="red-status">Rejected</span>;
-      default:
-        return <span className="blue-status">{status.replace(/_/g, ' ')}</span>;
-    }
+  const setView = (view) => {
+    setSearchParams(view === 'overview' ? {} : { view });
+    setSearchText('');
+    setError('');
+    setSuccess('');
   };
 
+  const title = VIEW_TITLES[activeView];
+  const searchEnabled = ['requests', 'customers', 'users', 'technicians'].includes(activeView);
+
   return (
-    <main className="container" style={{ padding: '35px 0' }}>
-      <div className="welcome">
-        <div>
-          <p className="small-heading">System Administration</p>
-          <h1>Administrator Portal</h1>
-          <p>Monitor platform operations, inspect registered accounts, and assign service technicians.</p>
+    <WorkspaceLayout
+      title={title}
+      subtitle={activeView === 'overview'
+        ? 'A clear view of service operations across RepairPass.'
+        : activeView === 'profile'
+          ? 'Update your administrator account details.'
+          : undefined}
+      navigation={ADMIN_NAVIGATION}
+      activeView={activeView}
+      searchValue={searchText}
+      onSearchChange={searchEnabled ? setSearchText : undefined}
+      searchPlaceholder={activeView === 'requests' ? 'Search requests' : 'Search people'}
+      queueCount={activeView === 'overview' && !loading ? counts.unassignedCount : undefined}
+    >
+      {(error || success) && (
+        <div className={`workspace-alert ${error ? 'workspace-alert-error' : 'workspace-alert-success'}`} role="status">
+          {error || success}
+          <button type="button" aria-label="Dismiss message" onClick={() => { setError(''); setSuccess(''); }}>×</button>
         </div>
-      </div>
+      )}
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      {loading && <div className="workspace-loading">Loading admin workspace…</div>}
 
-      {/* KPI Overview */}
-      <section className="four-columns summary" style={{ marginBottom: '30px' }}>
-        <div className="card">
-          <p className="small-heading">Total Users</p>
-          <strong>{loading ? '...' : totalUsersCount}</strong>
-          <p>{customersCount} Customers, {techniciansCount} Technicians</p>
-        </div>
-        <div className="card">
-          <p className="small-heading">All Requests</p>
-          <strong>{loading ? '...' : totalRequestsCount}</strong>
-          <p>Logged in system</p>
-        </div>
-        <div className="card">
-          <p className="small-heading">Pending Action</p>
-          <strong style={{ color: pendingAssignmentCount > 0 ? '#b91c1c' : '#1e3a8a' }}>
-            {loading ? '...' : pendingAssignmentCount}
-          </strong>
-          <p>Awaiting technician assignment</p>
-        </div>
-        <div className="card">
-          <p className="small-heading">Closed Repaired</p>
-          <strong>{loading ? '...' : closedCount}</strong>
-          <p>Verified with completion OTP</p>
-        </div>
-      </section>
+      {!loading && activeView === 'overview' && (
+        <>
+          <section className="workspace-stats" aria-label="Request summary">
+            <StatCard label="Total Requests" value={requests.length} detail="All requests in the system" />
+            <StatCard label="Unassigned Requests" value={counts.unassignedCount} detail="Waiting for a technician" tone={counts.unassignedCount ? 'warning' : 'default'} />
+            <StatCard label="Active Repairs" value={counts.activeRepairCount} detail="Assigned and in progress" tone="blue" />
+            <StatCard label="Eligible Technicians" value={technicians.length} detail="Active and approved for assignment" />
+          </section>
 
-      {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: '10px', borderBottom: '2px solid #e2e8f0', marginBottom: '25px' }}>
-        <button
-          className={activeTab === 'requests' ? 'button' : 'buttonout'}
-          onClick={() => setActiveTab('requests')}
-          style={{ borderRadius: '6px 6px 0 0' }}
-        >
-          Service Requests ({totalRequestsCount})
-        </button>
-        <button
-          className={activeTab === 'users' ? 'button' : 'buttonout'}
-          onClick={() => setActiveTab('users')}
-          style={{ borderRadius: '6px 6px 0 0' }}
-        >
-          Registered Accounts ({totalUsersCount})
-        </button>
-      </div>
-
-      {/* TAB 1: SERVICE REQUESTS & ASSIGNMENT */}
-      {activeTab === 'requests' && (
-        <section className="section" style={{ paddingTop: '0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div>
-              <h2>All Service Requests & Technician Assignment</h2>
-              <p style={{ color: '#64748b' }}>Assign available field technicians to pending customer service tickets.</p>
-            </div>
-            <button className="outline-button" onClick={loadAdminData} disabled={loading}>
-              {loading ? 'Refreshing...' : 'Refresh List'}
-            </button>
-          </div>
-
-          {loading ? (
-            <p style={{ marginTop: '20px' }}>Loading requests...</p>
-          ) : requests.length > 0 ? (
-            <div className="table-box" style={{ marginTop: '20px' }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ticket Code</th>
-                    <th>Customer</th>
-                    <th>Appliance</th>
-                    <th>Reported Issue</th>
-                    <th>Status</th>
-                    <th>Assign Technician</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {requests.map((req) => (
-                    <tr key={req._id}>
-                      <td>
-                        <strong>{req.requestNumber}</strong>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>
-                          {new Date(req.createdAt).toLocaleDateString()}
-                        </div>
-                      </td>
-                      <td>
-                        <strong>{req.customer?.name}</strong>
-                        <div style={{ fontSize: '12px' }}>📞 {req.contactPhone || req.customer?.phone}</div>
-                        {req.customer?.city && <div style={{ fontSize: '11px', color: '#64748b' }}>📍 {req.customer.city}</div>}
-                      </td>
-                      <td>
-                        {req.appliance?.brand} {req.appliance?.category}
-                        {req.appliance?.modelNumber && <div style={{ fontSize: '11px', color: '#64748b' }}>Model: {req.appliance.modelNumber}</div>}
-                      </td>
-                      <td style={{ maxWidth: '200px', fontSize: '13px' }}>{req.problemDescription}</td>
-                      <td>
-                        {getStatusBadge(req.status)}
-                        {req.status === 'REJECTED' && (
-                          <div style={{ fontSize: '12px', color: '#b91c1c', marginTop: '4px', maxWidth: '200px' }}>
-                            Reason: {req.rejectionReason ||
-                              [...(req.statusHistory || [])].reverse().find((s) => s.toStatus === 'REJECTED')?.note ||
-                              'Rejected by technician'}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ minWidth: '220px' }}>
-                        {!isAssignableStatus(req.status) ? (
-                          req.status === 'CLOSED' ? (
-                            <span style={{ fontSize: '13px', color: '#15803d' }}>
-                              ✓ Repaired by {req.assignedTechnician?.name || 'Technician'}
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: '13px', color: req.assignedTechnician?.name ? '#334155' : '#64748b' }}>
-                              {req.assignedTechnician?.name
-                                ? `Assigned to ${req.assignedTechnician.name}`
-                                : 'Not assigned'}
-                            </span>
-                          )
-                        ) : technicians.length === 0 ? (
-                          <span style={{ fontSize: '12px', color: '#b91c1c' }}>No technicians registered</span>
-                        ) : (
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <select
-                              value={assignmentMap[req._id] || ''}
-                              onChange={(e) => setAssignmentMap({ ...assignmentMap, [req._id]: e.target.value })}
-                              style={{ padding: '6px', fontSize: '13px' }}
-                            >
-                              {technicians.map((t) => (
-                                <option key={t._id} value={t._id}>
-                                  {t.name} ({t.city || 'Available'})
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              className="button"
-                              style={{ padding: '6px 10px', fontSize: '12px', whiteSpace: 'nowrap' }}
-                              onClick={() => handleAssign(req._id)}
-                              disabled={assigningId === req._id}
-                            >
-                              {assigningId === req._id
-                                ? 'Saving...'
-                                : req.status === 'ASSIGNED' || req.status === 'REJECTED'
-                                ? 'Reassign'
-                                : 'Assign'}
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <Link
-                          className="outline-button"
-                          style={{ padding: '5px 8px', fontSize: '12px', whiteSpace: 'nowrap' }}
-                          to={`/admin/requests/${req._id}`}
-                        >
-                          View Job Details
-                        </Link>
-                      </td>
-                    </tr>
+          <section className="workspace-overview-grid">
+            <article className="workspace-panel workspace-recent-panel">
+              <div className="workspace-panel-heading">
+                <div><h2>Recent Service Requests</h2><p>Latest requests submitted to the platform.</p></div>
+                <button className="workspace-text-button" type="button" onClick={() => setView('requests')}>View all</button>
+              </div>
+              {requests.length ? (
+                <div className="workspace-recent-list">
+                  {requests.slice(0, 5).map((request) => (
+                    <Link className="workspace-recent-row" to={`/admin/requests/${request._id}`} key={request._id}>
+                      <span className="workspace-recent-mark"><WorkspaceIcon name="requests" /></span>
+                      <span className="workspace-recent-copy">
+                        <strong>{request.requestNumber}</strong>
+                        <small>{request.customer?.name || 'Customer'} · {[request.appliance?.brand, request.appliance?.category].filter(Boolean).join(' ') || 'Appliance'}</small>
+                      </span>
+                      <StatusBadge status={request.status}>{statusLabel(request.status)}</StatusBadge>
+                      <small className="workspace-recent-date">{request.createdAt ? new Date(request.createdAt).toLocaleDateString() : '—'}</small>
+                    </Link>
                   ))}
+                </div>
+              ) : <div className="workspace-empty"><strong>No requests yet</strong><p>New service requests will appear here.</p></div>}
+            </article>
+
+            <article className="workspace-panel workspace-action-panel">
+              <div className="workspace-panel-heading">
+                <div><h2>Requests Requiring Action</h2><p>Unassigned or rejected requests need review.</p></div>
+                <span className="workspace-count-pill">{counts.actionRequests.length}</span>
+              </div>
+              {counts.actionRequests.length ? (
+                <div className="workspace-action-list">
+                  {counts.actionRequests.slice(0, 5).map((request) => (
+                    <Link className="workspace-action-row" to={`/admin/requests/${request._id}`} key={request._id}>
+                      <span><strong>{request.requestNumber}</strong><small>{request.customer?.name || 'Customer'}</small></span>
+                      <StatusBadge status={request.status}>{statusLabel(request.status)}</StatusBadge>
+                    </Link>
+                  ))}
+                </div>
+              ) : <div className="workspace-empty workspace-empty-compact"><strong>All caught up</strong><p>No requests currently require action.</p></div>}
+              <button className="workspace-button workspace-button-wide" type="button" onClick={() => { setRequestFilter('unassigned'); setView('requests'); }}>
+                Review requests
+              </button>
+            </article>
+          </section>
+
+          <section className="workspace-panel workspace-availability-panel">
+            <div className="workspace-panel-heading">
+              <div><h2>Technician Snapshot</h2><p>Current account status and active request workload.</p></div>
+              <button className="workspace-text-button" type="button" onClick={() => setView('technicians')}>Manage technicians</button>
+            </div>
+            <div className="workspace-availability-summary">
+              <div><strong>{counts.activeTechCount}</strong><span>Active technician accounts</span></div>
+              <div><strong>{counts.allTechnicians.length - counts.activeTechCount}</strong><span>Suspended accounts</span></div>
+              <div><strong>{technicians.length}</strong><span>Eligible for assignment</span></div>
+            </div>
+            {counts.allTechnicians.length > 0 && (
+              <div className="workspace-tech-preview">
+                {counts.allTechnicians.slice(0, 4).map((technician) => {
+                  const activeJobs = requests.filter((request) =>
+                    request.assignedTechnician?._id === technician._id && ACTIVE_JOB_STATUSES.includes(request.status)
+                  ).length;
+                  return (
+                    <div className="workspace-tech-preview-row" key={technician._id}>
+                      <span className="workspace-avatar workspace-avatar-small">{technician.name?.[0] || 'T'}</span>
+                      <strong>{technician.name}</strong>
+                      <small>{technician.city || '—'}</small>
+                      <span>{activeJobs} active {activeJobs === 1 ? 'job' : 'jobs'}</span>
+                      <StatusBadge status={technician.accountStatus || 'active'}>{technician.accountStatus || 'Active'}</StatusBadge>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {!loading && activeView === 'requests' && (
+        <section className="workspace-panel">
+          <div className="workspace-panel-heading workspace-requests-heading">
+            <div><h2>Service Requests</h2><p>Inspect requests, review status history, and assign eligible technicians.</p></div>
+            <button type="button" className="workspace-outline-button" onClick={loadAdminData} disabled={loading}>Refresh</button>
+          </div>
+          <div className="workspace-filter-row" role="group" aria-label="Filter requests by status">
+            {REQUEST_FILTERS.map((filter) => {
+              const count = filter.key === 'all' ? requests.length : filter.key === 'unassigned' ? counts.unassignedCount : filter.key === 'assigned'
+                ? requests.filter((request) => ['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'REACHED'].includes(request.status)).length
+                : filter.key === 'in-progress' ? requests.filter((request) => request.status === 'IN_PROGRESS').length
+                : filter.key === 'completed' ? requests.filter((request) => ['COMPLETED', 'CLOSED'].includes(request.status)).length
+                : requests.filter((request) => request.status === filter.key.toUpperCase()).length;
+              return (
+                <button
+                  type="button"
+                  key={filter.key}
+                  className={`workspace-filter${requestFilter === filter.key ? ' is-selected' : ''}`}
+                  onClick={() => setRequestFilter(filter.key)}
+                >
+                  {filter.label}<span>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <RequestTable
+            requests={filteredRequests}
+            technicians={technicians}
+            assignmentMap={assignmentMap}
+            setAssignmentMap={setAssignmentMap}
+            assigningId={assigningId}
+            onAssign={handleAssign}
+            searchText={searchText}
+          />
+        </section>
+      )}
+
+      {!loading && ['technicians', 'customers', 'users'].includes(activeView) && (
+        <section className="workspace-panel">
+          <div className="workspace-panel-heading">
+            <div>
+              <h2>{VIEW_TITLES[activeView]}</h2>
+              <p>{activeView === 'technicians'
+                ? 'Technician accounts and current workload.'
+                : activeView === 'customers'
+                ? 'Registered customer accounts.'
+                : 'Customer and technician accounts registered on the platform.'}</p>
+            </div>
+            <button type="button" className="workspace-outline-button" onClick={loadAdminData} disabled={loading}>Refresh</button>
+          </div>
+          {activeView === 'users' && (
+            <div className="workspace-filter-row workspace-role-filters" role="group" aria-label="Filter users by role">
+              {[
+                ['all', `All users (${users.length})`],
+                ['customer', `Customers (${counts.customers.length})`],
+                ['technician', `Technicians (${counts.allTechnicians.length})`]
+              ].map(([role, label]) => (
+                <button
+                  type="button"
+                  key={role}
+                  className={`workspace-filter${userRoleFilter === role ? ' is-selected' : ''}`}
+                  onClick={() => setUserRoleFilter(role)}
+                >{label}</button>
+              ))}
+            </div>
+          )}
+          {activeView === 'technicians' ? (
+            <div className="workspace-table-wrap">
+              <table className="workspace-table">
+                <thead><tr><th>Technician</th><th>Email</th><th>City</th><th>Active jobs</th><th>Account status</th></tr></thead>
+                <tbody>
+                  {filteredUsers.map((technician) => {
+                    const activeJobs = requests.filter((request) =>
+                      request.assignedTechnician?._id === technician._id && ACTIVE_JOB_STATUSES.includes(request.status)
+                    ).length;
+                    return (
+                      <tr key={technician._id}>
+                        <td><strong>{technician.name}</strong></td>
+                        <td>{technician.email}</td>
+                        <td>{technician.city || '—'}</td>
+                        <td><strong>{activeJobs}</strong></td>
+                        <td><StatusBadge status={technician.accountStatus || 'active'}>{technician.accountStatus || 'Active'}</StatusBadge></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+              {!filteredUsers.length && <div className="workspace-empty"><strong>No technicians found</strong></div>}
             </div>
           ) : (
-            <div className="empty-state">
-              <h3>No service requests found</h3>
-              <p>There are no repair tickets submitted in the system.</p>
-            </div>
+            <>
+              {activeView === 'customers' && <p className="workspace-result-count">{counts.customers.length} customer accounts</p>}
+              <UserTable users={filteredUsers} searchText={searchText} />
+            </>
           )}
         </section>
       )}
 
-      {/* TAB 2: REGISTERED USERS */}
-      {activeTab === 'users' && (
-        <section className="section" style={{ paddingTop: '0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div>
-              <h2>Registered Platform Users</h2>
-              <p style={{ color: '#64748b' }}>Complete directory of Customers and Field Technicians.</p>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                className={userRoleFilter === 'all' ? 'button' : 'buttonout'}
-                onClick={() => setUserRoleFilter('all')}
-                style={{ padding: '6px 12px', fontSize: '13px' }}
-              >
-                All ({users.length})
-              </button>
-              <button
-                className={userRoleFilter === 'customer' ? 'button' : 'buttonout'}
-                onClick={() => setUserRoleFilter('customer')}
-                style={{ padding: '6px 12px', fontSize: '13px' }}
-              >
-                Customers ({customersCount})
-              </button>
-              <button
-                className={userRoleFilter === 'technician' ? 'button' : 'buttonout'}
-                onClick={() => setUserRoleFilter('technician')}
-                style={{ padding: '6px 12px', fontSize: '13px' }}
-              >
-                Technicians ({techniciansCount})
-              </button>
-            </div>
+      {!loading && activeView === 'profile' && (
+        <section className="workspace-panel workspace-profile-panel">
+          <div className="workspace-panel-heading">
+            <div><h2>System Administrator</h2><p>Manage your name and contact details.</p></div>
           </div>
-
-          <div className="table-box" style={{ marginTop: '20px' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>City</th>
-                  <th>Role</th>
-                  <th>Registered On</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredUsers.map((u) => (
-                  <tr key={u._id}>
-                    <td><strong>{u.name}</strong></td>
-                    <td>{u.email}</td>
-                    <td>{u.phone}</td>
-                    <td>{u.city || 'Not specified'}</td>
-                    <td>
-                      <span className={u.role === 'technician' ? 'blue-status' : 'green-status'} style={{ textTransform: 'capitalize' }}>
-                        {u.role}
-                      </span>
-                    </td>
-                    <td>{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td>
-                      <span className="green-status">Active</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <form className="workspace-profile-form" onSubmit={handleProfileSave}>
+            <div className="workspace-profile-form-grid">
+              <label className="workspace-profile-field">
+                Full name
+                <input
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={profileForm.name}
+                  onChange={(event) => setProfileForm({ ...profileForm, name: event.target.value })}
+                />
+              </label>
+              <label className="workspace-profile-field">
+                Email address
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={profileForm.email}
+                  onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })}
+                />
+              </label>
+              <label className="workspace-profile-field">
+                Phone number
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  required
+                  value={profileForm.phone}
+                  onChange={(event) => setProfileForm({ ...profileForm, phone: event.target.value })}
+                />
+              </label>
+              <div className="workspace-profile-role">
+                <small>Role</small>
+                <strong>System Administrator</strong>
+              </div>
+            </div>
+            <div className="workspace-profile-form-actions">
+              <button className="workspace-button" type="submit" disabled={profileSaving}>
+                {profileSaving ? 'Saving…' : 'Save changes'}
+              </button>
+              <button
+                className="workspace-outline-button"
+                type="button"
+                disabled={profileSaving}
+                onClick={() => setProfileForm({
+                  name: user?.name || '',
+                  email: user?.email || '',
+                  phone: user?.phone || ''
+                })}
+              >
+                Discard changes
+              </button>
+            </div>
+          </form>
         </section>
       )}
-    </main>
+    </WorkspaceLayout>
   );
 }

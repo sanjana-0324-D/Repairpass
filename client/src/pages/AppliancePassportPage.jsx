@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../services/api';
+import WarrantyBadge from '../components/WarrantyBadge';
 
 export default function AppliancePassportPage() {
   const { id } = useParams();
@@ -46,16 +47,6 @@ export default function AppliancePassportPage() {
 
   const { appliance, records } = data;
 
-  const renderWarrantyBadge = (warrantyDetails) => {
-    if (!warrantyDetails || warrantyDetails.status === 'UNKNOWN') {
-      return <span className="yellow-status">Warranty Unknown</span>;
-    }
-    if (warrantyDetails.status === 'ACTIVE') {
-      return <span className="green-status">Active Warranty</span>;
-    }
-    return <span className="red-status">Expired Warranty</span>;
-  };
-
   return (
     <main className="container" style={{ padding: '40px 0' }}>
       <div className="passport">
@@ -93,7 +84,7 @@ export default function AppliancePassportPage() {
               <b>Purchased:</b>{' '}
               {appliance.purchaseDate ? new Date(appliance.purchaseDate).toLocaleDateString() : 'Not Specified'}
             </p>
-            <div>{renderWarrantyBadge(appliance.warrantyDetails)}</div>
+            <div><WarrantyBadge warrantyDetails={appliance.warrantyDetails} /></div>
           </div>
         </div>
 
