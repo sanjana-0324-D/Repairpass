@@ -102,45 +102,43 @@ export default function HomePage() {
       <section className="section white-section" id="contact">
         <div className="container two-columns">
           <div>
-            <p className="small-heading">Direct Contact</p>
-            <h2>Questions about RepairPass?</h2>
+            <p className="small-heading">Get in Touch</p>
+            <h2>We're Here to Help</h2>
             <p>
-              RepairPass is designed as an academic software engineering project for appliance lifecycle tracking and verified service history.
+              Have questions about your appliances, repair requests, or service history? We're here to help you make the most of RepairPass.
             </p>
             <p style={{ marginTop: '16px' }}>
-              <b>Institutional Affiliation:</b><br />
-              Department of Computer Applications<br />
-              KIET Deemed To Be University, Ghaziabad, Uttar Pradesh
+              <b>Partners:</b><br />
+              Relliance Digital Services Limited<br />
+              1234 Tech Park, Silicon Valley, CA 94043<br />
+              Phone: +1 (555) 123-4567
             </p>
             <p style={{ marginTop: '14px' }}>
-              <b>Direct Project Email:</b><br />
+              <b>General Inquiries</b><br />
               <a href="mailto:support@repairpass.example" style={{ fontWeight: 'bold' }}>
                 support@repairpass.example
               </a>
             </p>
           </div>
           <div className="card">
-            <h3>Support & Project Information</h3>
+            <h3>Support & Assistance</h3>
             <p>
-              For technical inquiries, academic evaluation, or feedback regarding the RepairPass system, please reach out directly:
+              Need assistance with your RepairPass experience? Reach out for help with:
             </p>
             <ul className="simple-list" style={{ marginTop: '15px' }}>
               <li>
-                <b>Student / Developer:</b> Sanjana Tiwari
+                <b>Appliance Management</b> Questions about adding and managing your appliances.
               </li>
               <li>
-                <b>Academic Program:</b> Master of Computer Applications (MCA)
+                <b>Repair Requests: </b> Assistance with creating and tracking repair requests.
               </li>
               <li>
-                <b>Office Hours:</b> Monday – Friday, 9:00 AM – 5:00 PM IST
-              </li>
-              <li>
-                <b>Architecture:</b> MERN Stack (MongoDB, Express.js, React.js, Node.js)
+                <b>Available Hours:</b> Monday – Saturday, 9:00 AM – 8:00 PM IST
               </li>
             </ul>
             <div style={{ marginTop: '20px' }}>
-              <a className="button" href="mailto:support@repairpass.example" style={{ display: 'block', textAlign: 'center' }}>
-                Email Project Team
+              <a className="button" href="tel:+919876543210">
+                Call: +91 9876543210
               </a>
             </div>
           </div>
